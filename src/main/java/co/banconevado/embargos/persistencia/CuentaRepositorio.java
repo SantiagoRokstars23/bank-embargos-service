@@ -1,7 +1,7 @@
 package co.banconevado.embargos.persistencia;
 
-import co.banconevado.embargos.dominio.Cuenta;
-import co.banconevado.embargos.dominio.TipoCuenta;
+import co.banconevado.embargos.dominio.CuentaRecord;
+import co.banconevado.embargos.dominio.TipoCuentaEnum;
 import io.r2dbc.spi.Readable;
 import java.util.List;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -21,13 +21,13 @@ public class CuentaRepositorio {
         this.db = db;
     }
 
-    public Mono<List<Cuenta>> bloquearPorDocumento(String documento) {
+    public Mono<List<CuentaRecord>> bloquearPorDocumento(String documento) {
         return db.sql("SELECT * FROM cuenta WHERE documento = :documento ORDER BY numero FOR UPDATE")
                 .bind("documento", documento).map(CuentaRepositorio::leer).all().collectList();
     }
 
     /** Lista vacía si la cuenta no existe. */
-    public Mono<List<Cuenta>> bloquearDelTitularDe(String numero) {
+    public Mono<List<CuentaRecord>> bloquearDelTitularDe(String numero) {
         return db.sql("""
                         SELECT * FROM cuenta WHERE documento = (SELECT documento FROM cuenta WHERE numero = :numero)
                         ORDER BY numero FOR UPDATE""")
@@ -39,8 +39,8 @@ public class CuentaRepositorio {
                 .bind("diferencia", diferencia).bind("numero", numero).then();
     }
 
-    private static Cuenta leer(Readable fila) {
-        return new Cuenta(fila.get("numero", String.class), fila.get("documento", String.class),
-                TipoCuenta.valueOf(fila.get("tipo", String.class)), fila.get("saldo_disponible", Long.class));
+    private static CuentaRecord leer(Readable fila) {
+        return new CuentaRecord(fila.get("numero", String.class), fila.get("documento", String.class),
+                TipoCuentaEnum.valueOf(fila.get("tipo", String.class)), fila.get("saldo_disponible", Long.class));
     }
 }

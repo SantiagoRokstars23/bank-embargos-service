@@ -157,7 +157,16 @@ Inicio: 12:07 · Fin de la Parte 1: 12:28 · Fin: PENDIENTE
 - **Decisión:** (c).
 - **Por qué:** permite la extensión pedida y la base garantiza el artículo 9.
 - **Consecuencias y trade-offs:** cada estado nuevo requiere una migración.
-- **Dónde se ve:** `V1__esquema.sql`, `Orden.retener`, `GUIA-EXTENSION.md`.
+- **Dónde se ve:** `V1__esquema.sql`, `OrdenRecord.retener`, `GUIA-EXTENSION.md`.
+
+### D-17 Sufijos Record y Enum en los nombres
+- **Tema:** diseño
+- **Contexto:** al leer un nombre conviene saber si es una clase con comportamiento, un dato inmutable o una lista de valores.
+- **Alternativas consideradas:** (a) sin sufijo: es lo habitual en Java y da nombres más cortos, pero hay que abrir el archivo para saber qué es. (b) Separar por paquetes: ordena, pero no se ve en el punto de uso. (c) Terminar en `Record` o `Enum`.
+- **Decisión:** (c), en todos los records y enums, también los internos.
+- **Por qué:** es la convención con la que trabajo y se reconoce el tipo de un vistazo.
+- **Consecuencias y trade-offs:** nombres más largos; si un record pasa a ser clase, hay que renombrarlo.
+- **Dónde se ve:** `dominio`, por ejemplo `OrdenRecord` y `EstadoOrdenEnum`.
 
 ## Qué probé y qué no
 - **Probado:** reglamento (unitarias); S01 a S14, validaciones, permisos y concurrencia contra PostgreSQL real; contrato con la CDJ (201, 422, 503, tardía y cortada); datos personales en los registros; carga de 120 abonos/s; la guía, aplicándola en una copia.

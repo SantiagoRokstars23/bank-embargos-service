@@ -1,10 +1,10 @@
 package co.banconevado.embargos.web;
 
 import co.banconevado.embargos.aplicacion.OrdenServicio;
-import co.banconevado.embargos.aplicacion.OrdenServicio.OrdenDetallada;
-import co.banconevado.embargos.dominio.EstadoOrden;
-import co.banconevado.embargos.dominio.TipoOrden;
-import co.banconevado.embargos.persistencia.MovimientoRepositorio.RetencionConsignable;
+import co.banconevado.embargos.aplicacion.OrdenServicio.OrdenDetalladaRecord;
+import co.banconevado.embargos.dominio.EstadoOrdenEnum;
+import co.banconevado.embargos.dominio.TipoOrdenEnum;
+import co.banconevado.embargos.persistencia.MovimientoRepositorio.RetencionConsignableRecord;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
@@ -27,18 +27,18 @@ import reactor.core.publisher.Mono;
 @RequestMapping("/ordenes")
 class OrdenControlador {
 
-    record OrdenSolicitud(@NotBlank @Size(max = 64) String oficio,
+    record OrdenSolicitudRecord(@NotBlank @Size(max = 64) String oficio,
                           @NotNull @Pattern(regexp = "[A-Z]{2,3} [0-9]{4,15}") String documento,
-                          @NotNull TipoOrden tipo,
+                          @NotNull TipoOrdenEnum tipo,
                           @NotNull @Positive @Max(1_000_000_000_000_000L) Long valor) {
     }
 
-    record OrdenRespuesta(String oficio, String documento, TipoOrden tipo, long valor, long valorRetenido,
-                          EstadoOrden estado, List<RetencionConsignable> retenciones) {
+    record OrdenRespuestaRecord(String oficio, String documento, TipoOrdenEnum tipo, long valor, long valorRetenido,
+                          EstadoOrdenEnum estado, List<RetencionConsignableRecord> retenciones) {
 
-        static OrdenRespuesta de(OrdenDetallada detalle) {
+        static OrdenRespuestaRecord de(OrdenDetalladaRecord detalle) {
             var o = detalle.orden();
-            return new OrdenRespuesta(o.oficio(), o.documento(), o.tipo(), o.valor(), o.retenido(), o.estado(),
+            return new OrdenRespuestaRecord(o.oficio(), o.documento(), o.tipo(), o.valor(), o.retenido(), o.estado(),
                     detalle.retenciones());
         }
     }
@@ -50,14 +50,14 @@ class OrdenControlador {
     }
 
     @PostMapping
-    Mono<ResponseEntity<OrdenRespuesta>> registrar(@Valid @RequestBody OrdenSolicitud s) {
+    Mono<ResponseEntity<OrdenRespuestaRecord>> registrar(@Valid @RequestBody OrdenSolicitudRecord s) {
         return servicio.registrar(s.oficio(), s.documento(), s.tipo(), s.valor())
                 .map(r -> ResponseEntity.status(r.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
-                        .body(OrdenRespuesta.de(r.detalle())));
+                        .body(OrdenRespuestaRecord.de(r.detalle())));
     }
 
     @GetMapping("/{oficio}")
-    Mono<OrdenRespuesta> consultar(@PathVariable("oficio") String oficio) {
-        return servicio.consultar(oficio).map(OrdenRespuesta::de);
+    Mono<OrdenRespuestaRecord> consultar(@PathVariable("oficio") String oficio) {
+        return servicio.consultar(oficio).map(OrdenRespuestaRecord::de);
     }
 }

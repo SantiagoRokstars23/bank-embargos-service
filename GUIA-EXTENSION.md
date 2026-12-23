@@ -89,8 +89,8 @@ ALTER TABLE orden ADD CONSTRAINT orden_estado_valido CHECK (estado IN ('VIGENTE'
 
 ## Paso 3. Agrega el estado y el código de error
 
-- En `dominio/EstadoOrden.java`, agrega `LEVANTADA` después de `CUMPLIDA`.
-- En `aplicacion/NegocioException.java`, agrega `ORDEN_NO_VIGENTE` al final de `Codigo`.
+- En `dominio/EstadoOrdenEnum.java`, agrega `LEVANTADA` después de `CUMPLIDA`.
+- En `aplicacion/NegocioException.java`, agrega `ORDEN_NO_VIGENTE` al final de `CodigoEnum`.
 - En `web/ManejadorErrores.java`, agrega `ORDEN_NO_VIGENTE` a la línea de `HttpStatus.CONFLICT`. Si lo olvidas, no compila.
 
 ## Paso 4. Escribe el SQL
@@ -109,18 +109,18 @@ No hay que tocar los abonos: solo buscan órdenes con estado VIGENTE.
 ## Paso 5. Escribe la operación
 
 En `aplicacion/OrdenServicio.java`, antes de la última llave. Agrega también el import de
-`co.banconevado.embargos.dominio.EstadoOrden`.
+`co.banconevado.embargos.dominio.EstadoOrdenEnum`.
 
 ```java
-    public Mono<OrdenDetallada> levantar(String oficio) {
+    public Mono<OrdenDetalladaRecord> levantar(String oficio) {
         return consultar(oficio)
                 .flatMap(detalle -> cuentas.bloquearPorDocumento(detalle.orden().documento()))
                 // Se lee otra vez: un abono pudo cumplir la orden mientras se esperaba el bloqueo.
                 .then(Mono.defer(() -> consultar(oficio)))
                 .flatMap(detalle -> switch (detalle.orden().estado()) {
                     case LEVANTADA -> Mono.just(detalle);
-                    case CUMPLIDA -> Mono.<OrdenDetallada>error(
-                            new NegocioException(Codigo.ORDEN_NO_VIGENTE, "La orden ya está cumplida"));
+                    case CUMPLIDA -> Mono.<OrdenDetalladaRecord>error(
+                            new NegocioException(CodigoEnum.ORDEN_NO_VIGENTE, "La orden ya está cumplida"));
                     case VIGENTE -> ordenes.levantar(oficio).then(Mono.defer(() -> consultar(oficio)));
                 })
                 .as(transaccion::transactional);
@@ -133,8 +133,8 @@ En `web/OrdenControlador.java`, antes de la última llave:
 
 ```java
     @PostMapping("/{oficio}/levantamiento")
-    Mono<OrdenRespuesta> levantar(@PathVariable("oficio") String oficio) {
-        return servicio.levantar(oficio).map(OrdenRespuesta::de);
+    Mono<OrdenRespuestaRecord> levantar(@PathVariable("oficio") String oficio) {
+        return servicio.levantar(oficio).map(OrdenRespuestaRecord::de);
     }
 ```
 

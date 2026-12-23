@@ -16,11 +16,11 @@ import reactor.core.publisher.Mono;
 @RestController
 class AbonoControlador {
 
-    record AbonoSolicitud(@NotBlank @Size(max = 64) String idAbono,
+    record AbonoSolicitudRecord(@NotBlank @Size(max = 64) String idAbono,
                           @NotNull @Positive @Max(1_000_000_000_000_000L) Long valor) {
     }
 
-    record AbonoRespuesta(String idAbono, long valor, long valorRetenido, long saldoDisponible) {
+    record AbonoRespuestaRecord(String idAbono, long valor, long valorRetenido, long saldoDisponible) {
     }
 
     private final AbonoServicio servicio;
@@ -30,8 +30,8 @@ class AbonoControlador {
     }
 
     @PostMapping("/cuentas/{numero}/abonos")
-    Mono<AbonoRespuesta> recibir(@PathVariable("numero") String numero, @Valid @RequestBody AbonoSolicitud solicitud) {
+    Mono<AbonoRespuestaRecord> recibir(@PathVariable("numero") String numero, @Valid @RequestBody AbonoSolicitudRecord solicitud) {
         return servicio.recibir(numero, solicitud.idAbono(), solicitud.valor())
-                .map(a -> new AbonoRespuesta(a.idAbono(), a.valor(), a.valorRetenido(), a.saldoDisponible()));
+                .map(a -> new AbonoRespuestaRecord(a.idAbono(), a.valor(), a.valorRetenido(), a.saldoDisponible()));
     }
 }

@@ -1,13 +1,13 @@
 package co.banconevado.embargos.aplicacion;
 
-import co.banconevado.embargos.aplicacion.NegocioException.Codigo;
-import co.banconevado.embargos.dominio.Cuenta;
-import co.banconevado.embargos.dominio.Orden;
+import co.banconevado.embargos.aplicacion.NegocioException.CodigoEnum;
+import co.banconevado.embargos.dominio.CuentaRecord;
+import co.banconevado.embargos.dominio.OrdenRecord;
 import co.banconevado.embargos.dominio.ReglamentoEmbargos;
-import co.banconevado.embargos.dominio.Retencion;
+import co.banconevado.embargos.dominio.RetencionRecord;
 import co.banconevado.embargos.persistencia.CuentaRepositorio;
 import co.banconevado.embargos.persistencia.MovimientoRepositorio;
-import co.banconevado.embargos.persistencia.MovimientoRepositorio.Abono;
+import co.banconevado.embargos.persistencia.MovimientoRepositorio.AbonoRecord;
 import co.banconevado.embargos.persistencia.OrdenRepositorio;
 import java.util.List;
 import org.springframework.dao.DuplicateKeyException;
@@ -36,11 +36,11 @@ public class AbonoServicio {
         this.transaccion = transaccion;
     }
 
-    public Mono<Abono> recibir(String numeroCuenta, String idAbono, long valor) {
+    public Mono<AbonoRecord> recibir(String numeroCuenta, String idAbono, long valor) {
         return cuentas.bloquearDelTitularDe(numeroCuenta)
                 .flatMap(delCliente -> {
                     if (delCliente.isEmpty()) {
-                        return Mono.error(new NegocioException(Codigo.CUENTA_NO_EXISTE, "La cuenta no existe"));
+                        return Mono.error(new NegocioException(CodigoEnum.CUENTA_NO_EXISTE, "La cuenta no existe"));
                     }
                     // Se busca después del bloqueo: un reintento simultáneo espera y encuentra el original.
                     return movimientos.buscarAbono(idAbono)
@@ -52,24 +52,24 @@ public class AbonoServicio {
                 .retryWhen(Retry.max(1).filter(DuplicateKeyException.class::isInstance));
     }
 
-    private Mono<Abono> repetir(Abono original, String numeroCuenta, long valor) {
+    private Mono<AbonoRecord> repetir(AbonoRecord original, String numeroCuenta, long valor) {
         return original.cuenta().equals(numeroCuenta) && original.valor() == valor
                 ? Mono.just(original)
-                : Mono.error(new NegocioException(Codigo.ABONO_EN_CONFLICTO,
+                : Mono.error(new NegocioException(CodigoEnum.ABONO_EN_CONFLICTO,
                         "El idAbono ya se usó con otra cuenta u otro valor"));
     }
 
-    private Mono<Abono> aplicar(String numeroCuenta, String idAbono, long valor, List<Cuenta> antes) {
-        List<Cuenta> conAbono = antes.stream()
+    private Mono<AbonoRecord> aplicar(String numeroCuenta, String idAbono, long valor, List<CuentaRecord> antes) {
+        List<CuentaRecord> conAbono = antes.stream()
                 .map(c -> c.numero().equals(numeroCuenta)
-                        ? new Cuenta(c.numero(), c.documento(), c.tipo(), c.saldoDisponible() + valor) : c)
+                        ? new CuentaRecord(c.numero(), c.documento(), c.tipo(), c.saldoDisponible() + valor) : c)
                 .toList();
         long saldoConAbono = conAbono.stream().filter(c -> c.numero().equals(numeroCuenta))
-                .mapToLong(Cuenta::saldoDisponible).sum();
-        return ordenes.vigentesDe(antes.getFirst().documento()).flatMap((List<Orden> vigentes) -> {
-            List<Retencion> retenciones = reglamento.alRecibirAbono(numeroCuenta, valor, conAbono, vigentes);
-            long retenido = retenciones.stream().mapToLong(Retencion::valor).sum();
-            Abono abono = new Abono(idAbono, numeroCuenta, valor, retenido, saldoConAbono - retenido);
+                .mapToLong(CuentaRecord::saldoDisponible).sum();
+        return ordenes.vigentesDe(antes.getFirst().documento()).flatMap((List<OrdenRecord> vigentes) -> {
+            List<RetencionRecord> retenciones = reglamento.alRecibirAbono(numeroCuenta, valor, conAbono, vigentes);
+            long retenido = retenciones.stream().mapToLong(RetencionRecord::valor).sum();
+            AbonoRecord abono = new AbonoRecord(idAbono, numeroCuenta, valor, retenido, saldoConAbono - retenido);
             return movimientos.crearAbono(abono)
                     .then(cuentas.sumarAlSaldo(numeroCuenta, valor - retenido))
                     .thenMany(Flux.fromIterable(retenciones).concatMap(r -> movimientos.crearRetencion(r)

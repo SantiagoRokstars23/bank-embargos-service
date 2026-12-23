@@ -1,6 +1,6 @@
 package co.banconevado.embargos.dominio;
 
-public record Retencion(String oficio, String cuenta, long valor) {
+public record RetencionRecord(String oficio, String cuenta, long valor) {
 
     @Override
     public String toString() {

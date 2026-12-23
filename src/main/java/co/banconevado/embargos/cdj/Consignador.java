@@ -1,7 +1,7 @@
 package co.banconevado.embargos.cdj;
 
 import co.banconevado.embargos.cdj.ClienteCdj.Resultado;
-import co.banconevado.embargos.cdj.ConsignacionRepositorio.Pendiente;
+import co.banconevado.embargos.cdj.ConsignacionRepositorio.PendienteRecord;
 import co.banconevado.embargos.dominio.Enmascarar;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
@@ -37,10 +37,10 @@ public class Consignador {
 
     private final ConsignacionRepositorio repositorio;
     private final ClienteCdj cdj;
-    private final CdjPropiedades propiedades;
+    private final CdjPropiedadesRecord propiedades;
     private Disposable trabajadores = Disposables.disposed();
 
-    Consignador(ConsignacionRepositorio repositorio, ClienteCdj cdj, CdjPropiedades propiedades) {
+    Consignador(ConsignacionRepositorio repositorio, ClienteCdj cdj, CdjPropiedadesRecord propiedades) {
         this.repositorio = repositorio;
         this.cdj = cdj;
         this.propiedades = propiedades;
@@ -76,7 +76,7 @@ public class Consignador {
                 .defaultIfEmpty(false);
     }
 
-    private Mono<Void> consignar(Pendiente p) {
+    private Mono<Void> consignar(PendienteRecord p) {
         if (p.horasPendiente() >= HORAS_DE_ALERTA) {
             log.error("ALERTA: retención referencia={} lleva {} h sin consignar (límite 24 h)",
                     p.referencia(), p.horasPendiente());
@@ -101,30 +101,30 @@ public class Consignador {
         });
     }
 
-    private Mono<Void> enviar(Pendiente p) {
+    private Mono<Void> enviar(PendienteRecord p) {
         return repositorio.marcarEnvio(p).filter(vigente -> vigente)
                 .flatMap(vigente -> cdj.depositar(p.referencia(), p.oficio(), p.documento(), p.valor()))
                 .flatMap(resultado -> switch (resultado) {
-                    case Resultado.Constituido c -> constituir(p, c.numeroDeposito());
-                    case Resultado.Rechazado r -> {
+                    case Resultado.ConstituidoRecord c -> constituir(p, c.numeroDeposito());
+                    case Resultado.RechazadoRecord r -> {
                         // El motivo queda en la base y no en el registro: puede traer datos del cliente.
                         log.error("ALERTA: la CDJ rechazó referencia={} oficio={} cuenta={}; requiere revisión",
                                 p.referencia(), p.oficio(), Enmascarar.dato(p.cuenta()));
                         yield repositorio.rechazado(p, r.motivo());
                     }
-                    case Resultado.NoDisponible n ->
+                    case Resultado.NoDisponibleRecord n ->
                             repositorio.deshacerEnvio(p).then(reintentarLuego(p, "CDJ no disponible (503)"));
-                    case Resultado.Incierto i -> reintentarLuego(p, "resultado incierto: " + i.causa());
+                    case Resultado.InciertoRecord i -> reintentarLuego(p, "resultado incierto: " + i.causa());
                 });
     }
 
-    private Mono<Void> constituir(Pendiente p, String numeroDeposito) {
+    private Mono<Void> constituir(PendienteRecord p, String numeroDeposito) {
         return repositorio.constituido(p, numeroDeposito).doOnSuccess(v ->
                 log.info("Depósito constituido referencia={} oficio={} cuenta={} intento={}",
                         p.referencia(), p.oficio(), Enmascarar.dato(p.cuenta()), p.intento()));
     }
 
-    private Mono<Void> reintentarLuego(Pendiente p, String causa) {
+    private Mono<Void> reintentarLuego(PendienteRecord p, String causa) {
         Duration espera = espera(p.intento());
         log.warn("Consignación aplazada {} s referencia={} intento={}: {}",
                 espera.toSeconds(), p.referencia(), p.intento(), causa);

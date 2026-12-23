@@ -1,8 +1,8 @@
 package co.banconevado.embargos.persistencia;
 
-import co.banconevado.embargos.dominio.EstadoOrden;
-import co.banconevado.embargos.dominio.Orden;
-import co.banconevado.embargos.dominio.TipoOrden;
+import co.banconevado.embargos.dominio.EstadoOrdenEnum;
+import co.banconevado.embargos.dominio.OrdenRecord;
+import co.banconevado.embargos.dominio.TipoOrdenEnum;
 import io.r2dbc.spi.Readable;
 import java.util.List;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -18,17 +18,17 @@ public class OrdenRepositorio {
         this.db = db;
     }
 
-    public Mono<Orden> buscar(String oficio) {
+    public Mono<OrdenRecord> buscar(String oficio) {
         return db.sql("SELECT * FROM orden WHERE oficio = :oficio").bind("oficio", oficio)
                 .map(OrdenRepositorio::leer).one();
     }
 
-    public Mono<List<Orden>> vigentesDe(String documento) {
+    public Mono<List<OrdenRecord>> vigentesDe(String documento) {
         return db.sql("SELECT * FROM orden WHERE documento = :documento AND estado = 'VIGENTE'")
                 .bind("documento", documento).map(OrdenRepositorio::leer).all().collectList();
     }
 
-    public Mono<Void> crear(Orden orden) {
+    public Mono<Void> crear(OrdenRecord orden) {
         return db.sql("""
                         INSERT INTO orden (oficio, documento, tipo, valor, retenido, estado)
                         VALUES (:oficio, :documento, :tipo, :valor, :retenido, :estado)""")
@@ -45,10 +45,10 @@ public class OrdenRepositorio {
                 .bind("valor", valor).bind("oficio", oficio).then();
     }
 
-    private static Orden leer(Readable fila) {
-        return new Orden(fila.get("secuencia", Long.class), fila.get("oficio", String.class),
-                fila.get("documento", String.class), TipoOrden.valueOf(fila.get("tipo", String.class)),
+    private static OrdenRecord leer(Readable fila) {
+        return new OrdenRecord(fila.get("secuencia", Long.class), fila.get("oficio", String.class),
+                fila.get("documento", String.class), TipoOrdenEnum.valueOf(fila.get("tipo", String.class)),
                 fila.get("valor", Long.class), fila.get("retenido", Long.class),
-                EstadoOrden.valueOf(fila.get("estado", String.class)));
+                EstadoOrdenEnum.valueOf(fila.get("estado", String.class)));
     }
 }

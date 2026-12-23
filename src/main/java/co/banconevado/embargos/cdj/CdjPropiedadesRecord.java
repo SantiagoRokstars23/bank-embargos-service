@@ -8,7 +8,7 @@ import org.springframework.validation.annotation.Validated;
 
 @Validated
 @ConfigurationProperties("embargos.cdj")
-public record CdjPropiedades(@NotBlank String url, @NotBlank String apiKey, @NotNull Duration tiempoMaximo,
+public record CdjPropiedadesRecord(@NotBlank String url, @NotBlank String apiKey, @NotNull Duration tiempoMaximo,
                              int trabajadores) {
 
     @Override

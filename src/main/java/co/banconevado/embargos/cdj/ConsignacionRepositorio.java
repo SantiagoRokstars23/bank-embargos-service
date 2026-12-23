@@ -12,7 +12,7 @@ import reactor.core.publisher.Mono;
 class ConsignacionRepositorio {
 
     /** Una retención reservada. El número de intento identifica la reserva. */
-    record Pendiente(long id, UUID referencia, String oficio, String documento, String cuenta, long valor,
+    record PendienteRecord(long id, UUID referencia, String oficio, String documento, String cuenta, long valor,
                      int intento, OffsetDateTime ultimoEnvio, long segundosDesdeEnvio, long horasPendiente) {
     }
 
@@ -23,7 +23,7 @@ class ConsignacionRepositorio {
     }
 
     /** SKIP LOCKED: dos trabajadores o réplicas nunca reservan la misma retención. */
-    Mono<Pendiente> reservar(Duration plazo) {
+    Mono<PendienteRecord> reservar(Duration plazo) {
         return db.sql("""
                         UPDATE movimiento m
                         SET intentos = m.intentos + 1, proximo_intento_en = now() + make_interval(secs => :plazo)
@@ -37,7 +37,7 @@ class ConsignacionRepositorio {
                             coalesce(extract(epoch FROM now() - m.ultimo_envio_en), 0)::bigint AS desde_envio,
                             (extract(epoch FROM now() - m.creado_en) / 3600)::bigint AS horas""")
                 .bind("plazo", (double) plazo.toSeconds())
-                .map(f -> new Pendiente(f.get("id", Long.class), f.get("referencia", UUID.class),
+                .map(f -> new PendienteRecord(f.get("id", Long.class), f.get("referencia", UUID.class),
                         f.get("oficio", String.class), f.get("documento", String.class), f.get("cuenta", String.class),
                         f.get("valor", Long.class), f.get("intentos", Integer.class),
                         f.get("ultimo_envio_en", OffsetDateTime.class), f.get("desde_envio", Long.class),
@@ -46,7 +46,7 @@ class ConsignacionRepositorio {
     }
 
     /** Se confirma ANTES de llamar a la CDJ. Falso si la reserva venció y ya la tiene otro. */
-    Mono<Boolean> marcarEnvio(Pendiente p) {
+    Mono<Boolean> marcarEnvio(PendienteRecord p) {
         return db.sql("""
                         UPDATE movimiento SET ultimo_envio_en = now()
                         WHERE id = :id AND intentos = :intento AND estado_deposito = 'PENDIENTE'
@@ -55,21 +55,21 @@ class ConsignacionRepositorio {
     }
 
     /** No exige la reserva: un depósito confirmado es un hecho, aunque la respuesta llegue tarde. */
-    Mono<Void> constituido(Pendiente p, String numeroDeposito) {
+    Mono<Void> constituido(PendienteRecord p, String numeroDeposito) {
         return db.sql("""
                         UPDATE movimiento SET estado_deposito = 'CONSTITUIDO', numero_deposito = :numero
                         WHERE id = :id AND estado_deposito = 'PENDIENTE'""")
                 .bind("numero", numeroDeposito).bind("id", p.id()).then();
     }
 
-    Mono<Void> rechazado(Pendiente p, String motivo) {
+    Mono<Void> rechazado(PendienteRecord p, String motivo) {
         return db.sql("""
                         UPDATE movimiento SET estado_deposito = 'RECHAZADO', motivo_rechazo = :motivo
                         WHERE id = :id AND intentos = :intento AND estado_deposito = 'PENDIENTE'""")
                 .bind("motivo", motivo).bind("id", p.id()).bind("intento", p.intento()).then();
     }
 
-    Mono<Void> reprogramar(Pendiente p, Duration espera) {
+    Mono<Void> reprogramar(PendienteRecord p, Duration espera) {
         return db.sql("""
                         UPDATE movimiento SET proximo_intento_en = now() + make_interval(secs => :espera)
                         WHERE id = :id AND intentos = :intento""")
@@ -77,7 +77,7 @@ class ConsignacionRepositorio {
     }
 
     /** Un 503 no constituyó nada: se restaura el envío anterior, que sí pudo quedar incierto. */
-    Mono<Void> deshacerEnvio(Pendiente p) {
+    Mono<Void> deshacerEnvio(PendienteRecord p) {
         var sql = db.sql("UPDATE movimiento SET ultimo_envio_en = :anterior WHERE id = :id AND intentos = :intento")
                 .bind("id", p.id()).bind("intento", p.intento());
         return (p.ultimoEnvio() == null ? sql.bindNull("anterior", OffsetDateTime.class)

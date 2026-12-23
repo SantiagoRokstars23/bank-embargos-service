@@ -13,36 +13,36 @@ import reactor.netty.http.client.HttpClient;
 
 /** Traduce el contrato de la CDJ a resultados. No reintenta: esa decisión es del Consignador. */
 @Component
-@EnableConfigurationProperties(CdjPropiedades.class)
+@EnableConfigurationProperties(CdjPropiedadesRecord.class)
 public class ClienteCdj {
 
     public sealed interface Resultado {
-        record Constituido(String numeroDeposito) implements Resultado { }
+        record ConstituidoRecord(String numeroDeposito) implements Resultado { }
 
-        record Rechazado(String motivo) implements Resultado { }
+        record RechazadoRecord(String motivo) implements Resultado { }
 
         /** 503: la CDJ garantiza que el depósito no se constituyó. */
-        record NoDisponible() implements Resultado { }
+        record NoDisponibleRecord() implements Resultado { }
 
         /** Corte, vencimiento o respuesta inesperada: pudo haberse constituido. */
-        record Incierto(String causa) implements Resultado { }
+        record InciertoRecord(String causa) implements Resultado { }
     }
 
-    record Solicitud(UUID referencia, String oficio, String documento, long valor) {
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    record Deposito(String numeroDeposito) {
+    record SolicitudRecord(UUID referencia, String oficio, String documento, long valor) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Rechazo(String motivo) {
+    record DepositoRecord(String numeroDeposito) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record RechazoRecord(String motivo) {
     }
 
     private final WebClient web;
-    private final CdjPropiedades propiedades;
+    private final CdjPropiedadesRecord propiedades;
 
-    public ClienteCdj(CdjPropiedades propiedades) {
+    public ClienteCdj(CdjPropiedadesRecord propiedades) {
         this.propiedades = propiedades;
         // Reactor Netty repite por su cuenta algunas solicitudes cortadas; aquí cada envío debe quedar registrado.
         this.web = WebClient.builder().baseUrl(propiedades.url())
@@ -52,31 +52,31 @@ public class ClienteCdj {
     }
 
     public Mono<Resultado> depositar(UUID referencia, String oficio, String documento, long valor) {
-        return web.post().uri("/v1/depositos").bodyValue(new Solicitud(referencia, oficio, documento, valor))
+        return web.post().uri("/v1/depositos").bodyValue(new SolicitudRecord(referencia, oficio, documento, valor))
                 .exchangeToMono(this::interpretar)
                 .timeout(propiedades.tiempoMaximo())
-                .onErrorResume(e -> Mono.just(new Resultado.Incierto(e.getClass().getSimpleName())));
+                .onErrorResume(e -> Mono.just(new Resultado.InciertoRecord(e.getClass().getSimpleName())));
     }
 
     /** Falla con error si la CDJ no responde 200; vacía solo si confirma que no hay depósitos. */
     public Mono<List<String>> consultar(UUID referencia) {
         return web.get().uri(u -> u.path("/v1/depositos").queryParam("referencia", referencia).build())
-                .retrieve().bodyToFlux(Deposito.class).map(Deposito::numeroDeposito).collectList()
+                .retrieve().bodyToFlux(DepositoRecord.class).map(DepositoRecord::numeroDeposito).collectList()
                 .timeout(propiedades.tiempoMaximo());
     }
 
     private Mono<Resultado> interpretar(ClientResponse respuesta) {
         return switch (respuesta.statusCode().value()) {
-            case 201 -> respuesta.bodyToMono(Deposito.class)
+            case 201 -> respuesta.bodyToMono(DepositoRecord.class)
                     .filter(d -> d.numeroDeposito() != null)
-                    .<Resultado>map(d -> new Resultado.Constituido(d.numeroDeposito()))
-                    .defaultIfEmpty(new Resultado.Incierto("201 sin numeroDeposito"));
-            case 422 -> respuesta.bodyToMono(Rechazo.class)
-                    .<Resultado>map(r -> new Resultado.Rechazado(r.motivo() == null ? "sin motivo" : r.motivo()))
-                    .defaultIfEmpty(new Resultado.Rechazado("sin motivo"));
-            case 503 -> respuesta.releaseBody().thenReturn(new Resultado.NoDisponible());
+                    .<Resultado>map(d -> new Resultado.ConstituidoRecord(d.numeroDeposito()))
+                    .defaultIfEmpty(new Resultado.InciertoRecord("201 sin numeroDeposito"));
+            case 422 -> respuesta.bodyToMono(RechazoRecord.class)
+                    .<Resultado>map(r -> new Resultado.RechazadoRecord(r.motivo() == null ? "sin motivo" : r.motivo()))
+                    .defaultIfEmpty(new Resultado.RechazadoRecord("sin motivo"));
+            case 503 -> respuesta.releaseBody().thenReturn(new Resultado.NoDisponibleRecord());
             default -> respuesta.releaseBody()
-                    .thenReturn(new Resultado.Incierto("HTTP " + respuesta.statusCode().value()));
+                    .thenReturn(new Resultado.InciertoRecord("HTTP " + respuesta.statusCode().value()));
         };
     }
 }

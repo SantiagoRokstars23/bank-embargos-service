@@ -1,14 +1,14 @@
 package co.banconevado.embargos.aplicacion;
 
-import co.banconevado.embargos.aplicacion.NegocioException.Codigo;
-import co.banconevado.embargos.dominio.Cuenta;
-import co.banconevado.embargos.dominio.Orden;
+import co.banconevado.embargos.aplicacion.NegocioException.CodigoEnum;
+import co.banconevado.embargos.dominio.CuentaRecord;
+import co.banconevado.embargos.dominio.OrdenRecord;
 import co.banconevado.embargos.dominio.ReglamentoEmbargos;
-import co.banconevado.embargos.dominio.Retencion;
-import co.banconevado.embargos.dominio.TipoOrden;
+import co.banconevado.embargos.dominio.RetencionRecord;
+import co.banconevado.embargos.dominio.TipoOrdenEnum;
 import co.banconevado.embargos.persistencia.CuentaRepositorio;
 import co.banconevado.embargos.persistencia.MovimientoRepositorio;
-import co.banconevado.embargos.persistencia.MovimientoRepositorio.RetencionConsignable;
+import co.banconevado.embargos.persistencia.MovimientoRepositorio.RetencionConsignableRecord;
 import co.banconevado.embargos.persistencia.OrdenRepositorio;
 import java.util.List;
 import org.springframework.dao.DuplicateKeyException;
@@ -21,10 +21,10 @@ import reactor.util.retry.Retry;
 @Service
 public class OrdenServicio {
 
-    public record OrdenDetallada(Orden orden, List<RetencionConsignable> retenciones) {
+    public record OrdenDetalladaRecord(OrdenRecord orden, List<RetencionConsignableRecord> retenciones) {
     }
 
-    public record Registro(OrdenDetallada detalle, boolean nueva) {
+    public record RegistroRecord(OrdenDetalladaRecord detalle, boolean nueva) {
     }
 
     private final CuentaRepositorio cuentas;
@@ -42,8 +42,8 @@ public class OrdenServicio {
         this.transaccion = transaccion;
     }
 
-    public Mono<Registro> registrar(String oficio, String documento, TipoOrden tipo, long valor) {
-        Orden solicitada = Orden.nueva(oficio, documento, tipo, valor);
+    public Mono<RegistroRecord> registrar(String oficio, String documento, TipoOrdenEnum tipo, long valor) {
+        OrdenRecord solicitada = OrdenRecord.nueva(oficio, documento, tipo, valor);
         return cuentas.bloquearPorDocumento(documento)
                 .flatMap(delCliente -> ordenes.buscar(oficio)
                         .flatMap(existente -> repetir(existente, solicitada))
@@ -52,34 +52,34 @@ public class OrdenServicio {
                 .retryWhen(Retry.max(1).filter(DuplicateKeyException.class::isInstance));
     }
 
-    public Mono<OrdenDetallada> consultar(String oficio) {
+    public Mono<OrdenDetalladaRecord> consultar(String oficio) {
         return ordenes.buscar(oficio)
-                .switchIfEmpty(Mono.error(() -> new NegocioException(Codigo.ORDEN_NO_EXISTE, "La orden no existe")))
+                .switchIfEmpty(Mono.error(() -> new NegocioException(CodigoEnum.ORDEN_NO_EXISTE, "La orden no existe")))
                 .flatMap(this::detallar);
     }
 
-    private Mono<Registro> repetir(Orden existente, Orden solicitada) {
+    private Mono<RegistroRecord> repetir(OrdenRecord existente, OrdenRecord solicitada) {
         boolean igual = existente.documento().equals(solicitada.documento())
                 && existente.tipo() == solicitada.tipo() && existente.valor() == solicitada.valor();
-        return igual ? detallar(existente).map(detalle -> new Registro(detalle, false))
-                : Mono.error(new NegocioException(Codigo.OFICIO_EN_CONFLICTO,
+        return igual ? detallar(existente).map(detalle -> new RegistroRecord(detalle, false))
+                : Mono.error(new NegocioException(CodigoEnum.OFICIO_EN_CONFLICTO,
                         "El oficio ya está registrado con otros datos"));
     }
 
-    private Mono<Registro> crear(Orden orden, List<Cuenta> delCliente) {
+    private Mono<RegistroRecord> crear(OrdenRecord orden, List<CuentaRecord> delCliente) {
         if (delCliente.isEmpty()) {
-            return Mono.error(new NegocioException(Codigo.CLIENTE_NO_EXISTE, "El documento no es de un cliente"));
+            return Mono.error(new NegocioException(CodigoEnum.CLIENTE_NO_EXISTE, "El documento no es de un cliente"));
         }
-        List<Retencion> retenciones = reglamento.alRegistrarOrden(orden, delCliente);
-        long retenido = retenciones.stream().mapToLong(Retencion::valor).sum();
+        List<RetencionRecord> retenciones = reglamento.alRegistrarOrden(orden, delCliente);
+        long retenido = retenciones.stream().mapToLong(RetencionRecord::valor).sum();
         return ordenes.crear(orden.retener(retenido))
                 .thenMany(Flux.fromIterable(retenciones).concatMap(r -> movimientos.crearRetencion(r)
                         .then(cuentas.sumarAlSaldo(r.cuenta(), -r.valor()))))
                 .then(Mono.defer(() -> consultar(orden.oficio())))
-                .map(detalle -> new Registro(detalle, true));
+                .map(detalle -> new RegistroRecord(detalle, true));
     }
 
-    private Mono<OrdenDetallada> detallar(Orden orden) {
-        return movimientos.retencionesDe(orden.oficio()).map(lista -> new OrdenDetallada(orden, lista));
+    private Mono<OrdenDetalladaRecord> detallar(OrdenRecord orden) {
+        return movimientos.retencionesDe(orden.oficio()).map(lista -> new OrdenDetalladaRecord(orden, lista));
     }
 }
