@@ -11,4 +11,9 @@ public record Orden(long secuencia, String oficio, String documento, TipoOrden t
     public EstadoOrden estado() {
         return faltante() == 0 ? EstadoOrden.CUMPLIDA : EstadoOrden.VIGENTE;
     }
+
+    @Override
+    public String toString() {
+        return "Orden[" + oficio + ", " + Enmascarar.dato(documento) + "]";
+    }
 }
