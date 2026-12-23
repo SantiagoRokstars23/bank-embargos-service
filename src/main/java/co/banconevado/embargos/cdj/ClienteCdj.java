@@ -1,0 +1,82 @@
+package co.banconevado.embargos.cdj;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
+
+/** Traduce el contrato de la CDJ a resultados. No reintenta: esa decisión es del Consignador. */
+@Component
+@EnableConfigurationProperties(CdjPropiedades.class)
+public class ClienteCdj {
+
+    public sealed interface Resultado {
+        record Constituido(String numeroDeposito) implements Resultado { }
+
+        record Rechazado(String motivo) implements Resultado { }
+
+        /** 503: la CDJ garantiza que el depósito no se constituyó. */
+        record NoDisponible() implements Resultado { }
+
+        /** Corte, vencimiento o respuesta inesperada: pudo haberse constituido. */
+        record Incierto(String causa) implements Resultado { }
+    }
+
+    record Solicitud(UUID referencia, String oficio, String documento, long valor) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Deposito(String numeroDeposito) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Rechazo(String motivo) {
+    }
+
+    private final WebClient web;
+    private final CdjPropiedades propiedades;
+
+    public ClienteCdj(CdjPropiedades propiedades) {
+        this.propiedades = propiedades;
+        // Reactor Netty repite por su cuenta algunas solicitudes cortadas; aquí cada envío debe quedar registrado.
+        this.web = WebClient.builder().baseUrl(propiedades.url())
+                .defaultHeader("X-Api-Key", propiedades.apiKey())
+                .clientConnector(new ReactorClientHttpConnector(HttpClient.create().disableRetry(true)))
+                .build();
+    }
+
+    public Mono<Resultado> depositar(UUID referencia, String oficio, String documento, long valor) {
+        return web.post().uri("/v1/depositos").bodyValue(new Solicitud(referencia, oficio, documento, valor))
+                .exchangeToMono(this::interpretar)
+                .timeout(propiedades.tiempoMaximo())
+                .onErrorResume(e -> Mono.just(new Resultado.Incierto(e.getClass().getSimpleName())));
+    }
+
+    /** Falla con error si la CDJ no responde 200; vacía solo si confirma que no hay depósitos. */
+    public Mono<List<String>> consultar(UUID referencia) {
+        return web.get().uri(u -> u.path("/v1/depositos").queryParam("referencia", referencia).build())
+                .retrieve().bodyToFlux(Deposito.class).map(Deposito::numeroDeposito).collectList()
+                .timeout(propiedades.tiempoMaximo());
+    }
+
+    private Mono<Resultado> interpretar(ClientResponse respuesta) {
+        return switch (respuesta.statusCode().value()) {
+            case 201 -> respuesta.bodyToMono(Deposito.class)
+                    .filter(d -> d.numeroDeposito() != null)
+                    .<Resultado>map(d -> new Resultado.Constituido(d.numeroDeposito()))
+                    .defaultIfEmpty(new Resultado.Incierto("201 sin numeroDeposito"));
+            case 422 -> respuesta.bodyToMono(Rechazo.class)
+                    .<Resultado>map(r -> new Resultado.Rechazado(r.motivo() == null ? "sin motivo" : r.motivo()))
+                    .defaultIfEmpty(new Resultado.Rechazado("sin motivo"));
+            case 503 -> respuesta.releaseBody().thenReturn(new Resultado.NoDisponible());
+            default -> respuesta.releaseBody()
+                    .thenReturn(new Resultado.Incierto("HTTP " + respuesta.statusCode().value()));
+        };
+    }
+}

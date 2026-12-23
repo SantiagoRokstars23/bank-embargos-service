@@ -21,6 +21,13 @@ spring:
 
 embargos:
   monto-inembargable: 50000000
+  cdj:
+    url: ${CDJ_URL:http://localhost:8089}
+    # Sin valor por defecto: el servicio no arranca si falta la credencial.
+    api-key: ${CDJ_API_KEY}
+    # Por encima del p99 de la CDJ (12 s): cortar antes multiplica los resultados inciertos.
+    tiempo-maximo: 15s
+    trabajadores: 8
 
 server.shutdown: graceful
 management.endpoints.web.exposure.include: health,metrics
