@@ -1,0 +1,4 @@
+{
+  "request": {"method": "GET", "urlPath": "/v1/depositos"},
+  "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "body": "[]"}
+}

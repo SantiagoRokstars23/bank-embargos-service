@@ -11,3 +11,10 @@ services:
       test: ["CMD-SHELL", "pg_isready -U embargos"]
       interval: 2s
       retries: 20
+  # CDJ simulada: p50 900 ms y p95 2,8 s. Solo con: docker compose --profile carga up -d
+  cdj:
+    profiles: ["carga"]
+    image: wiremock/wiremock:3.13.2
+    command: ["--global-response-templating", "--no-request-journal", "--async-response-enabled=true", "--disable-banner"]
+    volumes: ["./carga/cdj:/home/wiremock"]
+    ports: ["127.0.0.1:8089:8080"]

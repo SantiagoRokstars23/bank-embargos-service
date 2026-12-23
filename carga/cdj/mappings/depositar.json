@@ -1,0 +1,9 @@
+{
+  "request": {"method": "POST", "urlPath": "/v1/depositos", "headers": {"X-Api-Key": {"matches": ".+"}}},
+  "response": {
+    "status": 201,
+    "headers": {"Content-Type": "application/json"},
+    "body": "{\"referencia\":\"{{jsonPath request.body '$.referencia'}}\",\"numeroDeposito\":\"{{randomValue length=10 type='NUMERIC'}}\",\"valor\":{{jsonPath request.body '$.valor'}} }",
+    "delayDistribution": {"type": "lognormal", "median": 900, "sigma": 0.69}
+  }
+}
