@@ -1,5 +1,8 @@
 package co.banconevado.embargos;
 
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -9,11 +12,14 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** Servicio completo contra un PostgreSQL desechable: los bloqueos solo se prueban con la base real. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "embargos.cdj.api-key=clave-de-prueba", "embargos.cdj.tiempo-maximo=1s", "embargos.cdj.trabajadores=0"})
 @Import(BaseIntegracion.Contenedores.class)
 public abstract class BaseIntegracion {
 
@@ -24,6 +30,14 @@ public abstract class BaseIntegracion {
         PostgreSQLContainer postgres() {
             return new PostgreSQLContainer("postgres:16-alpine");
         }
+    }
+
+    protected static final WireMockServer CDJ = new WireMockServer(options().dynamicPort());
+
+    @DynamicPropertySource
+    static void cdj(DynamicPropertyRegistry registro) {
+        CDJ.start();
+        registro.add("embargos.cdj.url", CDJ::baseUrl);
     }
 
     @LocalServerPort
