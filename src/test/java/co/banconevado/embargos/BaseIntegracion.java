@@ -6,11 +6,7 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -20,22 +16,21 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /** Servicio completo contra un PostgreSQL desechable: los bloqueos solo se prueban con la base real. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "embargos.cdj.api-key=clave-de-prueba", "embargos.cdj.tiempo-maximo=1s", "embargos.cdj.trabajadores=0"})
-@Import(BaseIntegracion.Contenedores.class)
 public abstract class BaseIntegracion {
 
-    @TestConfiguration(proxyBeanMethods = false)
-    static class Contenedores {
-        @Bean
-        @ServiceConnection
-        PostgreSQLContainer postgres() {
-            return new PostgreSQLContainer("postgres:16-alpine");
-        }
-    }
-
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
     protected static final WireMockServer CDJ = new WireMockServer(options().dynamicPort());
 
     @DynamicPropertySource
-    static void cdj(DynamicPropertyRegistry registro) {
+    static void dependencias(DynamicPropertyRegistry registro) {
+        // Solo se cambia la dirección. Con @ServiceConnection se perderían los límites de espera de application.yml.
+        POSTGRES.start();
+        registro.add("spring.r2dbc.url", () -> POSTGRES.getJdbcUrl().replace("jdbc:", "r2dbc:"));
+        registro.add("spring.r2dbc.username", POSTGRES::getUsername);
+        registro.add("spring.r2dbc.password", POSTGRES::getPassword);
+        registro.add("spring.flyway.url", POSTGRES::getJdbcUrl);
+        registro.add("spring.flyway.user", POSTGRES::getUsername);
+        registro.add("spring.flyway.password", POSTGRES::getPassword);
         CDJ.start();
         registro.add("embargos.cdj.url", CDJ::baseUrl);
     }

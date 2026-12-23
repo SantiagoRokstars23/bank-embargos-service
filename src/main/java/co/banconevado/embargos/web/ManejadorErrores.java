@@ -1,9 +1,9 @@
 package co.banconevado.embargos.web;
 
 import co.banconevado.embargos.aplicacion.NegocioException;
+import co.banconevado.embargos.persistencia.ErroresTransitorios;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -33,11 +33,13 @@ class ManejadorErrores extends ResponseEntityExceptionHandler {
      */
     @ExceptionHandler
     ResponseEntity<ProblemDetail> inesperado(Exception e) {
-        boolean transitorio = e instanceof TransientDataAccessException;
+        if (ErroresTransitorios.es(e)) {
+            log.warn("Base de datos ocupada o sin conexión: {}", e.getClass().getName());
+            return respuesta(HttpStatus.SERVICE_UNAVAILABLE, "REINTENTAR", "Ocupado; repita la solicitud");
+        }
         log.error("Error no controlado: {} en {}", e.getClass().getName(),
                 e.getStackTrace().length > 0 ? e.getStackTrace()[0] : "origen desconocido");
-        return transitorio ? respuesta(HttpStatus.SERVICE_UNAVAILABLE, "REINTENTAR", "Ocupado; repita la solicitud")
-                : respuesta(HttpStatus.INTERNAL_SERVER_ERROR, "ERROR_INTERNO", "Error interno");
+        return respuesta(HttpStatus.INTERNAL_SERVER_ERROR, "ERROR_INTERNO", "Error interno");
     }
 
     private static ResponseEntity<ProblemDetail> respuesta(HttpStatus estado, String codigo, String detalle) {
