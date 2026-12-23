@@ -62,20 +62,21 @@ abonos compitiendo por la misma cuenta.
 
 ## Quejas de clientes con dos cuentas de ahorros
 
-**El registro no contiene evidencia de la causa.** Las hipótesis son dos: que el monto inembargable se aplicara a cada
+**Limitación de evidencia:** el registro no tiene ninguna línea sobre esos clientes, así que no permite establecer la
+causa. Las hipótesis son dos: que el monto inembargable se aplicara a cada
 cuenta y no a la suma (retiene de menos), o que dos abonos simultáneos en cuentas distintas leyeran una suma
 desactualizada (retiene de más o de menos). Para confirmarlo hacen falta el código de 2.4.1 y los casos de la
-Defensoría. La nueva solución cubre ambas.
+Defensoría. La nueva solución evita ambas situaciones, pero no se puede afirmar que fueran la causa.
 
 ## Cómo lo previene esta solución
 
 | Problema | Prevención | Dónde | Prueba |
 |---|---|---|---|
 | CDJ dentro de la transacción | El abono solo guarda la retención PENDIENTE; otro proceso la consigna | `AbonoServicio`, `Consignador` | `carga/ejecutar.sh` |
-| Una cuenta agota el pool | Bloqueo de milisegundos; máximo 2 s de espera por bloqueo y 3 s por consulta | `application.yml` | Carga con 10 abonos/s en una cuenta |
+| Una cuenta agota el pool | Transacción sin llamadas externas; máximo 2 s de espera por bloqueo o conexión y 3 s por consulta; al vencer responde 503 | `application.yml`, `ErroresTransitorios` | `SaturacionTest`; carga con 10 abonos/s en una cuenta |
 | Referencia nueva en cada intento | La referencia se crea y guarda con la retención | `MovimientoRepositorio.crearRetencion` | `ContratoCdjTest.noDisponible` |
 | Envío con resultado desconocido | Se consulta antes de reenviar, respetando los 60 s de aparición | `Consignador.consignar` | `tardiaYConstituida`, `cortadaYNoConstituida` |
-| Dos réplicas envían lo mismo | Reserva con `FOR UPDATE SKIP LOCKED` y vencimiento | `ConsignacionRepositorio.reservar` | `trabajadoresSimultaneos` |
+| Dos réplicas envían lo mismo | Reserva con `FOR UPDATE SKIP LOCKED` y vencimiento | `ConsignacionRepositorio.reservar` | `trabajadoresSimultaneos`, en una sola JVM; no se probó con dos réplicas |
 | Reintento del Núcleo | `idAbono` único; se devuelve el resultado original | `V1__esquema.sql`, `AbonoServicio` | `ApiTest.mismoAbonoALaVez` |
 | Dos cuentas de ahorros | Se bloquean todas las cuentas del cliente y se compara la suma | `CuentaRepositorio`, `ReglamentoEmbargos` | `ApiTest.dosCuentasALaVez` |
 | Prueba de carga irreal | El escenario incluye una cuenta caliente embargada | `carga/abonos.js` | — |
