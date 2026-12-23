@@ -14,7 +14,8 @@ export CDJ_API_KEY=clave-local  # PowerShell: $env:CDJ_API_KEY = "clave-local"
 ./mvnw spring-boot:run          # http://localhost:8080
 ```
 
-Sin `CDJ_API_KEY` el servicio no arranca. Para simular la CDJ en el puerto 8089, con la latencia del enunciado:
+Sin `CDJ_API_KEY` el servicio no arranca. Si la CDJ la rechaza (401 o 403), la réplica deja de consignar y escribe una
+ALERTA; corrija la variable y reinicie: las retenciones pendientes se retoman. Para simular la CDJ en el puerto 8089, con la latencia del enunciado:
 `docker compose --profile carga up -d cdj`. Las demás variables están en `.env.example` y `application.yml`.
 
 ```bash
@@ -34,6 +35,8 @@ Las pruebas crean su propio PostgreSQL con Testcontainers; no usan el de `docker
 |---|---|
 | `ReglamentoEmbargosTest` | Artículos 6 a 9, sin base de datos |
 | `ApiTest` | S01 a S14, validaciones, permisos y concurrencia |
+| `SaturacionTest` | 503 con cuenta bloqueada o pool agotado, repetición del `idAbono` y errores inesperados |
+| `CredencialCdjTest` | CDJ que responde 401 o 403: alerta, suspensión y recuperación |
 | `ContratoCdjTest` | CDJ simulada: 201, 422, 503, respuesta tardía y conexión cortada; datos personales en los registros |
 
 ## Medir el rendimiento
@@ -43,7 +46,7 @@ bash carga/ejecutar.sh          # cerca de 2 min; en Windows, desde Git Bash
 ```
 
 Tras 30 s de calentamiento, envía 120 abonos/s durante 45 s: 10/s a una sola cuenta embargada y 110/s repartidos en 10.000 cuentas. La CDJ simulada
-responde con p50 de 900 ms y p95 de 2,8 s. Falla si el p95 supera 300 ms o si hay algún error. Usa los puertos 8080,
+responde con p50 de 900 ms y p95 de 2,8 s; su p99 ronda 4,5 s por cálculo, menos que los 12 s reales. Falla si el p95 supera 300 ms o si hay algún error. Usa los puertos 8080,
 8089 y 5433, y recrea la base `embargos_carga`.
 
 Resultado del 23 de diciembre de 2026, con una réplica y todo en el mismo portátil (12 procesadores):
@@ -51,11 +54,11 @@ Resultado del 23 de diciembre de 2026, con una réplica y todo en el mismo port�
 | Medida | Resultado | Límite |
 |---|---|---|
 | Ritmo sostenido | 5.402 abonos, 120/s | 120/s |
-| p95 total | 47 ms | 300 ms |
-| p95 de la cuenta con 10 abonos/s | 55 ms | 300 ms |
-| Máximo | 206 ms | — |
+| p95 total | 34 ms | 300 ms |
+| p95 de la cuenta con 10 abonos/s | 42 ms | 300 ms |
+| Máximo | 421 ms | — |
 | Errores | 0 | 0 |
-| Depósitos al terminar | 521 constituidos y 268 en cola (incluye el calentamiento) | 24 h |
+| Depósitos al terminar | 504 constituidos y 284 en cola (incluye el calentamiento) | 24 h |
 
 Los depósitos en cola son esperables: una réplica consigna unos 7 por segundo y la prueba genera más de 10.
 
@@ -68,6 +71,7 @@ Los depósitos en cola son esperables: una réplica consigna unos 7 por segundo 
 | 10 s (con diagnóstico) | 587 ms | 976 ms | No |
 | 30 s (con diagnóstico) | 51 ms | 59 ms | Sí |
 | 30 s | 47 ms | 55 ms | Sí |
+| 30 s (código final) | 34 ms | 42 ms | Sí |
 
 En la tercera, los picos se concentraron en los primeros 20 s. PostgreSQL casi no tuvo esperas de bloqueo ni de disco, y
 la pausa máxima de GC fue de 29 ms. En la cuarta, la CPU del portátil, compartida con Docker, OneDrive y el antivirus,
