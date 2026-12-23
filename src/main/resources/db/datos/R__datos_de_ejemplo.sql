@@ -1,0 +1,8 @@
+INSERT INTO cuenta (numero, cliente, documento, tipo, saldo_disponible) VALUES
+    ('2201-0014', 'NV-01', 'CC 1019283746', 'AHORROS',   38000000),
+    ('2201-0022', 'NV-01', 'CC 1019283746', 'AHORROS',   21500000),
+    ('2201-0031', 'NV-02', 'CC 43872915',   'AHORROS',   12400000),
+    ('1101-0035', 'NV-02', 'CC 43872915',   'CORRIENTE',  3100000),
+    ('1101-0048', 'NV-03', 'NIT 901448205', 'CORRIENTE',  6750000),
+    ('2201-0057', 'NV-04', 'CC 80113254',   'AHORROS',   64000000)
+ON CONFLICT (numero) DO NOTHING;

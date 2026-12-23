@@ -1,0 +1,26 @@
+spring:
+  application.name: embargos
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:embargos}
+    username: ${DB_USER:embargos}
+    password: ${DB_PASSWORD:embargos}
+    pool:
+      max-size: 20
+      max-acquire-time: 2s
+    # Fallar antes de los 5 s en que corta el Núcleo.
+    properties:
+      lockWaitTimeout: 2s
+      statementTimeout: 3s
+  flyway:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:embargos}
+    user: ${DB_USER:embargos}
+    password: ${DB_PASSWORD:embargos}
+    # En producción: FLYWAY_LOCATIONS=classpath:db/migration (sin datos de ejemplo).
+    locations: ${FLYWAY_LOCATIONS:classpath:db/migration,classpath:db/datos}
+  jackson.deserialization.accept-float-as-int: false
+
+embargos:
+  monto-inembargable: 50000000
+
+server.shutdown: graceful
+management.endpoints.web.exposure.include: health,metrics

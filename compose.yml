@@ -1,0 +1,13 @@
+name: embargos
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: embargos
+      POSTGRES_USER: embargos
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-embargos}
+    ports: ["127.0.0.1:5433:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U embargos"]
+      interval: 2s
+      retries: 20
