@@ -19,7 +19,7 @@ class ReglamentoEmbargosTest {
     }
 
     private static Orden orden(long secuencia, String oficio, TipoOrden tipo, long valor, long retenido) {
-        return new Orden(secuencia, oficio, "CC 1", tipo, valor, retenido);
+        return new Orden(secuencia, oficio, "CC 1", tipo, valor, retenido, EstadoOrden.VIGENTE);
     }
 
     @Test
@@ -108,7 +108,7 @@ class ReglamentoEmbargosTest {
     @Test
     @DisplayName("Artículo 9: CUMPLIDA solo cuando lo retenido iguala el valor")
     void estado() {
-        assertThat(orden(1, "O", EJECUTIVA, 10, 9).estado()).isEqualTo(EstadoOrden.VIGENTE);
-        assertThat(orden(1, "O", EJECUTIVA, 10, 10).estado()).isEqualTo(EstadoOrden.CUMPLIDA);
+        assertThat(orden(1, "O", EJECUTIVA, 10, 0).retener(9).estado()).isEqualTo(EstadoOrden.VIGENTE);
+        assertThat(orden(1, "O", EJECUTIVA, 10, 4).retener(6).estado()).isEqualTo(EstadoOrden.CUMPLIDA);
     }
 }

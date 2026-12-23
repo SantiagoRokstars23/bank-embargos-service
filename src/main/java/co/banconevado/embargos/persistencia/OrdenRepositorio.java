@@ -1,5 +1,6 @@
 package co.banconevado.embargos.persistencia;
 
+import co.banconevado.embargos.dominio.EstadoOrden;
 import co.banconevado.embargos.dominio.Orden;
 import co.banconevado.embargos.dominio.TipoOrden;
 import io.r2dbc.spi.Readable;
@@ -47,6 +48,7 @@ public class OrdenRepositorio {
     private static Orden leer(Readable fila) {
         return new Orden(fila.get("secuencia", Long.class), fila.get("oficio", String.class),
                 fila.get("documento", String.class), TipoOrden.valueOf(fila.get("tipo", String.class)),
-                fila.get("valor", Long.class), fila.get("retenido", Long.class));
+                fila.get("valor", Long.class), fila.get("retenido", Long.class),
+                EstadoOrden.valueOf(fila.get("estado", String.class)));
     }
 }

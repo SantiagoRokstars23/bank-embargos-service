@@ -43,7 +43,7 @@ public class OrdenServicio {
     }
 
     public Mono<Registro> registrar(String oficio, String documento, TipoOrden tipo, long valor) {
-        Orden solicitada = new Orden(0, oficio, documento, tipo, valor, 0);
+        Orden solicitada = Orden.nueva(oficio, documento, tipo, valor);
         return cuentas.bloquearPorDocumento(documento)
                 .flatMap(delCliente -> ordenes.buscar(oficio)
                         .flatMap(existente -> repetir(existente, solicitada))
@@ -72,7 +72,7 @@ public class OrdenServicio {
         }
         List<Retencion> retenciones = reglamento.alRegistrarOrden(orden, delCliente);
         long retenido = retenciones.stream().mapToLong(Retencion::valor).sum();
-        return ordenes.crear(new Orden(0, orden.oficio(), orden.documento(), orden.tipo(), orden.valor(), retenido))
+        return ordenes.crear(orden.retener(retenido))
                 .thenMany(Flux.fromIterable(retenciones).concatMap(r -> movimientos.crearRetencion(r)
                         .then(cuentas.sumarAlSaldo(r.cuenta(), -r.valor()))))
                 .then(Mono.defer(() -> consultar(orden.oficio())))
