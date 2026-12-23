@@ -20,8 +20,8 @@ done
 sql -d embargos_carga < carga/datos.sql
 
 K6="docker run --rm -i --add-host=host.docker.internal:host-gateway grafana/k6 run"
-echo "Calentamiento de la JVM (10 s)..."
-$K6 --quiet --no-thresholds --summary-mode=compact -e DURACION=10s - < carga/abonos.js > /dev/null
+echo "Calentamiento de la JVM (30 s)..."
+$K6 --quiet --no-thresholds --summary-mode=compact -e DURACION=30s - < carga/abonos.js > /dev/null
 ESTADO=0
 $K6 --quiet - < carga/abonos.js || ESTADO=$?
 

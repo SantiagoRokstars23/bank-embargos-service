@@ -39,7 +39,7 @@ Inicio: 12:07 · Fin de la Parte 1: 12:28 · Fin: PENDIENTE
 - **Alternativas consideradas:** (a) bloquear solo la cuenta del abono: más paralelismo, pero la suma puede quedar desactualizada. (b) Bloqueo optimista con versión: sin esperas, pero muchos reintentos en una cuenta con 10 abonos/s. (c) Aislamiento SERIALIZABLE: correcto, con el mismo problema de reintentos. (d) `FOR UPDATE` sobre todas las cuentas, por número.
 - **Decisión:** (d).
 - **Por qué:** es correcto y predecible; el orden fijo evita interbloqueos.
-- **Consecuencias y trade-offs:** los abonos de un mismo cliente se atienden de a uno. Medido con 10/s en una cuenta: p95 de 49 ms.
+- **Consecuencias y trade-offs:** los abonos de un mismo cliente se atienden de a uno. Medido con 10/s en una cuenta, con la JVM caliente: p95 de 55 ms.
 - **Dónde se ve:** `CuentaRepositorio`, `ApiTest.dosCuentasALaVez`.
 
 ### D-04 Referencia única y permanente por retención
@@ -147,7 +147,7 @@ Inicio: 12:07 · Fin de la Parte 1: 12:28 · Fin: PENDIENTE
 - **Alternativas consideradas:** (a) carga uniforme: más simple, pero es la que falló. (b) Solo la cuenta caliente: prueba el bloqueo, no el efecto en los demás. (c) 110/s repartidos más 10/s en una cuenta embargada.
 - **Decisión:** (c), con k6 a ritmo constante, que no baja la carga si el servicio se demora.
 - **Por qué:** reproduce las condiciones del incidente.
-- **Consecuencias y trade-offs:** dura 45 s, en un solo equipo y con una réplica.
+- **Consecuencias y trade-offs:** dura 45 s, en un solo equipo y con una réplica. Con solo 10 s de calentamiento falló dos de tres veces; se usan 30 s y el arranque en frío queda como riesgo (R-11).
 - **Dónde se ve:** `carga/`, README.
 
 ### D-16 El estado de la orden se guarda
