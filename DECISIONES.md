@@ -1,5 +1,5 @@
 # Registro de decisiones — DS-BE-20261222-kyc3
-Inicio: 12:07 · Fin de la Parte 1: 12:28 · Fin: PENDIENTE
+Inicio: 12:07 · Fin de la Parte 1: 12:28 · Fin: 13:57
 
 ## Supuestos
 | # | Supuesto | Por qué lo asumí | Qué cambiaría si es falso |
@@ -97,7 +97,7 @@ Inicio: 12:07 · Fin de la Parte 1: 12:28 · Fin: PENDIENTE
 - **Alternativas consideradas:** (a) H2: rápida y sin Docker, pero no reproduce esos bloqueos. (b) Repositorios en memoria: rápidos, pero no prueban la concurrencia. (c) PostgreSQL con Testcontainers.
 - **Decisión:** (c).
 - **Por qué:** el incidente fue de bloqueos; probarlo sin ellos no demuestra nada.
-- **Consecuencias y trade-offs:** las pruebas necesitan Docker y tardan cerca de un minuto.
+- **Consecuencias y trade-offs:** las pruebas necesitan Docker y tardaron 1 min 45 s en un clon limpio.
 - **Dónde se ve:** `BaseIntegracion`.
 
 ### D-10 Reglamento como cálculo puro
