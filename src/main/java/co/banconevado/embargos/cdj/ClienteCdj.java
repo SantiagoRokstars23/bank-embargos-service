@@ -8,6 +8,7 @@ import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
 
@@ -23,6 +24,9 @@ public class ClienteCdj {
 
         /** 503: la CDJ garantiza que el depósito no se constituyó. */
         record NoDisponibleRecord() implements Resultado { }
+
+        /** 401 o 403: ningún envío funcionará hasta corregir la configuración. */
+        record CredencialInvalidaRecord() implements Resultado { }
 
         /** Corte, vencimiento o respuesta inesperada: pudo haberse constituido. */
         record InciertoRecord(String causa) implements Resultado { }
@@ -65,6 +69,11 @@ public class ClienteCdj {
                 .timeout(propiedades.tiempoMaximo());
     }
 
+    static boolean esCredencialInvalida(Throwable error) {
+        return error instanceof WebClientResponseException e
+                && (e.getStatusCode().value() == 401 || e.getStatusCode().value() == 403);
+    }
+
     private Mono<Resultado> interpretar(ClientResponse respuesta) {
         return switch (respuesta.statusCode().value()) {
             case 201 -> respuesta.bodyToMono(DepositoRecord.class)
@@ -75,6 +84,7 @@ public class ClienteCdj {
                     .<Resultado>map(r -> new Resultado.RechazadoRecord(r.motivo() == null ? "sin motivo" : r.motivo()))
                     .defaultIfEmpty(new Resultado.RechazadoRecord("sin motivo"));
             case 503 -> respuesta.releaseBody().thenReturn(new Resultado.NoDisponibleRecord());
+            case 401, 403 -> respuesta.releaseBody().thenReturn(new Resultado.CredencialInvalidaRecord());
             default -> respuesta.releaseBody()
                     .thenReturn(new Resultado.InciertoRecord("HTTP " + respuesta.statusCode().value()));
         };

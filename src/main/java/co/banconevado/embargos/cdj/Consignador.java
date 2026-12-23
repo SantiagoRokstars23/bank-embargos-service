@@ -5,6 +5,7 @@ import co.banconevado.embargos.cdj.ConsignacionRepositorio.PendienteRecord;
 import co.banconevado.embargos.dominio.Enmascarar;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -21,6 +22,9 @@ import reactor.core.publisher.Mono;
  * <p>La CDJ solo reconoce una referencia repetida durante 30 minutos. Por eso, si un envío quedó incierto,
  * nunca se reenvía sin antes consultar, y una consulta vacía solo vale cuando ya pasó el plazo de 60 s
  * en que el depósito puede tardar en aparecer.
+ *
+ * <p>Si la CDJ rechaza la credencial, esta réplica deja de llamarla hasta que se reinicie con la correcta. Las
+ * retenciones siguen PENDIENTES en la base.
  */
 @Component
 public class Consignador {
@@ -38,6 +42,7 @@ public class Consignador {
     private final ConsignacionRepositorio repositorio;
     private final ClienteCdj cdj;
     private final CdjPropiedadesRecord propiedades;
+    private final AtomicBoolean suspendido = new AtomicBoolean();
     private Disposable trabajadores = Disposables.disposed();
 
     Consignador(ConsignacionRepositorio repositorio, ClienteCdj cdj, CdjPropiedadesRecord propiedades) {
@@ -66,14 +71,15 @@ public class Consignador {
                     return Mono.just(false);
                 })
                 .flatMap(hubo -> hubo ? Mono.<Void>empty() : Mono.delay(PAUSA_SIN_TRABAJO).then())
-                .repeat();
+                .repeat(() -> !suspendido.get());
     }
 
-    /** Procesa una retención; falso si no hay ninguna lista. */
+    /** Procesa una retención; falso si no hay ninguna lista o si la consignación está suspendida. */
     public Mono<Boolean> procesarSiguiente() {
-        return repositorio.reservar(RESERVA)
-                .flatMap(p -> consignar(p).thenReturn(true))
-                .defaultIfEmpty(false);
+        return Mono.defer(() -> suspendido.get() ? Mono.just(false)
+                : repositorio.reservar(RESERVA)
+                        .flatMap(p -> consignar(p).thenReturn(true))
+                        .defaultIfEmpty(false));
     }
 
     private Mono<Void> consignar(PendienteRecord p) {
@@ -86,6 +92,9 @@ public class Consignador {
         }
         return cdj.consultar(p.referencia()).materialize().flatMap(consulta -> {
             if (consulta.isOnError()) {
+                if (ClienteCdj.esCredencialInvalida(consulta.getThrowable())) {
+                    return suspender(p);
+                }
                 return reintentarLuego(p, "consulta fallida: " + consulta.getThrowable().getClass().getSimpleName());
             }
             var depositos = consulta.get();
@@ -114,6 +123,7 @@ public class Consignador {
                     }
                     case Resultado.NoDisponibleRecord n ->
                             repositorio.deshacerEnvio(p).then(reintentarLuego(p, "CDJ no disponible (503)"));
+                    case Resultado.CredencialInvalidaRecord c -> suspender(p);
                     case Resultado.InciertoRecord i -> reintentarLuego(p, "resultado incierto: " + i.causa());
                 });
     }
@@ -122,6 +132,15 @@ public class Consignador {
         return repositorio.constituido(p, numeroDeposito).doOnSuccess(v ->
                 log.info("Depósito constituido referencia={} oficio={} cuenta={} intento={}",
                         p.referencia(), p.oficio(), Enmascarar.dato(p.cuenta()), p.intento()));
+    }
+
+    /** Conserva la marca de envío: al recuperarse se consultará antes de reenviar. */
+    private Mono<Void> suspender(PendienteRecord p) {
+        if (suspendido.compareAndSet(false, true)) {
+            log.error("ALERTA: la CDJ rechazó la credencial. Consignación suspendida en esta réplica; "
+                    + "corrija CDJ_API_KEY y reinicie. Las retenciones siguen pendientes");
+        }
+        return repositorio.reprogramar(p, ESPERA_TRAS_ENVIO);
     }
 
     private Mono<Void> reintentarLuego(PendienteRecord p, String causa) {
