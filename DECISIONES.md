@@ -172,6 +172,19 @@ Inicio: 12:07 · Fin de la Parte 1: 12:28 · Fin: PENDIENTE
 - **Probado:** reglamento (unitarias); S01 a S14, validaciones, permisos y concurrencia contra PostgreSQL real; contrato con la CDJ (201, 422, 503, tardía y cortada); datos personales en los registros; carga de 120 abonos/s; la guía, aplicándola en una copia.
 - **No probado:** dos réplicas como procesos separados (sí trabajadores simultáneos en una), carga de varias horas y caída de PostgreSQL. Prioricé lo que causó el incidente.
 
+## Uso de IA
+Usé Claude Code (Anthropic) durante toda la prueba, con los datos ficticios del enunciado y sin credenciales reales.
+
+- **Para qué:** analizar el enunciado y el registro del incidente, proponer el diseño, escribir el código y las pruebas, ejecutar las mediciones y redactar los documentos, incluidas las decisiones y los supuestos de este archivo.
+- **Qué incorporé:** el servicio, la integración con la CDJ, las pruebas, el escenario de carga y los cinco documentos.
+- **Cómo se validó:** los resultados de S01 a S14 se calcularon a partir del reglamento antes de escribir el código y quedaron como pruebas; 27 pruebas automáticas, ejecutadas también desde un clon limpio; carga con k6; la guía de extensión, aplicada literalmente en una copia del proyecto. La IA ejecutó estas comprobaciones.
+- **Qué se corrigió:**
+  - La CDJ simulada para la carga respondía 500 por un error en su plantilla. Se detectó porque ningún depósito se constituía, aunque los tiempos eran buenos.
+  - La prueba de carga falló dos veces con 10 s de calentamiento. Se investigó, se subió a 30 s y se publicaron todas las ejecuciones en el README.
+  - El estado de la orden se deducía de lo retenido, lo que habría impedido levantar órdenes (D-16).
+- **Qué adapté:** los nombres de records y enums, según mi convención (D-17).
+- **Qué descarté:** Clean Architecture completa, con puertos e interfaces, que evalué después de tener la solución (D-10).
+
 ## Lo que dejé fuera y por qué
 - Interfaz, despliegue y proveedores de autenticación: el enunciado los excluye.
 - Reverso de retenciones rechazadas: el reglamento no lo define (S-3).
